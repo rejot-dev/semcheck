@@ -2,6 +2,7 @@ package checker
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -133,4 +134,37 @@ func Add(a, b int) int {
 	if result.Failed != 0 {
 		t.Errorf("Expected 0 failed, got %d", result.Failed)
 	}
+
+	t.Run("case insensitive issue levels", func(t *testing.T) {
+		failOnIssues := true
+		cfg.FailOnIssues = &failOnIssues
+		cfg.Rules[0].FailOn = "error"
+		for _, tc := range []struct {
+			level string
+			want  string
+			fail  bool
+		}{
+			{"error", "ERROR", true},
+			{"Error", "ERROR", true},
+			{"warning", "WARNING", false},
+			{"Notice", "NOTICE", false},
+		} {
+			var response providers.IssueResponse
+			if err := json.Unmarshal([]byte(`{"issues":[{"level":"`+tc.level+`"}]}`), &response); err != nil {
+				t.Fatal(err)
+			}
+			client.structuredResponse = response.Issues
+			result, err := checker.CheckFiles(ctx, matchedFiles, matcher)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := result.ShouldFail(cfg); got != tc.fail {
+				t.Errorf("%s: ShouldFail = %v, want %v", tc.level, got, tc.fail)
+			}
+			issues := result.Issues["test-rule"]
+			if len(issues) != 1 || issues[0].Level != tc.want {
+				t.Errorf("%s: expected one %s issue for reporters, got %v", tc.level, tc.want, issues)
+			}
+		}
+	})
 }
