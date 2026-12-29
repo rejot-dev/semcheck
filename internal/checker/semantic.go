@@ -260,6 +260,10 @@ func (c *SemanticChecker) compareSpecToImpl(ctx context.Context, rule *config.Ru
 		return nil, providers.Usage{}, fmt.Errorf("AI request failed: %w", err)
 	}
 
+	// Normalize once so the failure threshold and all reporters see the same levels.
+	for i := range resp.Issues {
+		resp.Issues[i].Level = strings.ToUpper(resp.Issues[i].Level)
+	}
 	return resp.Issues, usage, nil
 }
 
